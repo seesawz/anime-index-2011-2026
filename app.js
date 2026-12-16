@@ -8,7 +8,7 @@ const SEASONS={WINTER:"冬",SPRING:"春",SUMMER:"夏",FALL:"秋"};
 const PAGE=36,KEY="fanli-albums-v1",DEFAULT="watched";
 const initial=()=>({albums:[{id:DEFAULT,name:"已看",items:[]}],selected:DEFAULT});
 function loadLocal(){try{const s=JSON.parse(localStorage.getItem(KEY));return s?.albums?.some(a=>a.id===DEFAULT&&Array.isArray(a.items))?s:initial()}catch{return initial()}}
-let state=loadLocal(), entries=[], byId=new Map(), year="", page=0, lastShown=0, mode="browse", currentDetail=null, timer, ready=false;
+let state=loadLocal(), entries=[], catalogEntries=[], byId=new Map(), year="", page=0, lastShown=0, mode="browse", currentDetail=null, timer, ready=false;
 const watched=()=>state.albums.find(o=>o.id===DEFAULT);
 const album=()=>state.albums.find(o=>o.id===state.selected)||watched();
 const albumEntries=a=>a.items.map(id=>byId.get(String(id))).filter(Boolean);
@@ -24,7 +24,7 @@ function card(e,inAlbum=false){const exists=watched().items.includes(e.id);const
 return '<article class="card"><button class="cover" data-action="detail" data-id="'+esc(e.id)+'" aria-label="'+esc("查看 "+e.title)+'"><span class="fallback" aria-hidden="true">'+(e.img?"封面加载中":"暂无封面")+'</span>'+(e.img?'<img loading="lazy" decoding="async" src="'+esc(e.img)+'" data-backup="'+esc(e.backup)+'" alt="">':"")+'<span class="badge">'+esc(TYPES[e.type]||TYPES.OTHER)+'</span></button><button class="check" data-action="'+action+'" data-id="'+esc(e.id)+'" aria-label="'+esc(label+"："+e.title)+'" title="'+label+'" '+(remove?"":'aria-pressed="'+exists+'"')+'>'+(remove?"×":exists?"✓":"＋")+'</button><h3><button class="titlebtn" data-action="detail" data-id="'+esc(e.id)+'">'+esc(e.title)+'</button></h3><p>'+e.year+(SEASONS[e.season]?" · "+SEASONS[e.season]+"季":"")+'</p></article>'}
 function dataSort(kind){const time=e=>e.date||String(e.year)+"-"+({WINTER:"01",SPRING:"04",SUMMER:"07",FALL:"10"}[e.season]||"01");return (a,b)=>kind==="name"?a.title.localeCompare(b.title,"zh-CN"):kind==="new"?time(b).localeCompare(time(a))||b.pop-a.pop:kind==="old"?time(a).localeCompare(time(b))||b.pop-a.pop:b.pop-a.pop||b.year-a.year||a.title.localeCompare(b.title,"zh-CN")}
 function renderGrid(){if(!ready)return;const q=normalize($("#q").value),s=$("#season").value,t=$("#type").value,v=$("#viewstate").value;const seen=new Set(watched().items);
-const arr=entries.filter(e=>(!year||String(e.year)===year)&&(!s||e.season===s)&&(!t||e.type===t)&&(!v||(v==="watched")===seen.has(e.id))&&(!q||e.find.includes(q))).sort(dataSort($("#sort").value));
+const arr=catalogEntries.filter(e=>(!year||String(e.year)===year)&&(!s||e.season===s)&&(!t||e.type===t)&&(!v||(v==="watched")===seen.has(e.id))&&(!q||e.find.includes(q))).sort(dataSort($("#sort").value));
 const total=Math.ceil(arr.length/PAGE);page=Math.max(0,Math.min(page,total-1));lastShown=total;
 $("#status").textContent=arr.length?"找到 "+arr.length.toLocaleString("zh-CN")+" 部 · 第 "+(page*PAGE+1)+"–"+Math.min(arr.length,(page+1)*PAGE)+" 部":"没有匹配的作品";
 $("#grid").innerHTML=arr.length?arr.slice(page*PAGE,(page+1)*PAGE).map(e=>card(e)).join(""):'<p class="empty">没有找到作品。可以换个标题，或清空筛选条件。<br><button data-action="reset" class="ghost">清空筛选</button></p>';
@@ -50,8 +50,9 @@ document.addEventListener("change",ev=>{const t=ev.target;if(t.dataset.assign&&c
 $("#q").addEventListener("input",()=>{page=0;renderGrid()});for(const id of ["season","type","sort","viewstate"])$("#"+id).addEventListener("change",()=>{page=0;renderGrid()});
 renderYears();refreshCount();
 (async()=>{try{const r=await fetch("./catalog.json");if(!r.ok)throw Error(r.status);const data=await r.json();
-entries=data.items.map(([id,cn,original,year,season,type,img,aliases,pop,url,backup,date,episodes])=>({id:String(id),title:cn||original,original,year,season,type,img:safe(img),pop,url:safe(url),backup:safe(backup),date,episodes,find:normalize([cn,original,...aliases].filter(Boolean).join(" "))}));
+entries=data.items.map(([id,cn,original,year,season,type,img,aliases,pop,url,backup,date,episodes])=>({id:String(id),title:String(cn||"").trim()||original,hasChineseTitle:Boolean(String(cn||"").trim()),original,year,season,type,img:safe(img),pop,url:safe(url),backup:safe(backup),date,episodes,find:normalize([cn,original,...aliases].filter(Boolean).join(" "))}));
+catalogEntries=entries.filter(e=>e.year>2020||e.hasChineseTitle);
 byId=new Map(entries.map(e=>[e.id,e]));ready=true;renderGrid();if(mode==="albums")renderAlbums();
-const hero=entries.find(e=>e.id===String(data.hero))||entries.find(e=>e.img);
-if(hero?.img){const im=$("#heroImg");im.src=data.heroArt==="./hero.webp"?data.heroArt:hero.img;im.dataset.backup=hero.img===im.src?hero.backup:hero.img;im.hidden=false;const f=$("#featured");f.dataset.id=hero.id;f.textContent=hero.year+" / "+hero.title;f.hidden=false;hydrateImages($(".hero"))}
-$("#sources").innerHTML=entries.length.toLocaleString("zh-CN")+' 部已收录 · '+esc(data.note||"资料源有遗漏，非官方完整名单")+' · <a href="about.html">数据说明</a> · '+(data.sources||[]).filter(x=>safe(x[1])).map(x=>'<a href="'+esc(safe(x[1]))+'" target="_blank" rel="noopener noreferrer">'+esc(x[0])+'</a>').join(' / ')}catch(e){$("#status").textContent="动画目录加载失败。";$("#grid").innerHTML='<p class="empty">没能读到动画目录。<br><button id="reload" class="ghost">重新加载</button></p>';console.error(e)}})();
+const hero=catalogEntries.find(e=>e.id===String(data.hero))||catalogEntries.find(e=>e.img);
+if(hero?.img){const im=$("#heroImg");im.src=data.heroArt==="./hero.webp"&&hero.id===String(data.hero)?data.heroArt:hero.img;im.dataset.backup=hero.img===im.src?hero.backup:hero.img;im.hidden=false;const f=$("#featured");f.dataset.id=hero.id;f.textContent=hero.year+" / "+hero.title;f.hidden=false;hydrateImages($(".hero"))}
+$("#sources").innerHTML=catalogEntries.length.toLocaleString("zh-CN")+' 部在档 · '+esc(data.note||"资料源有遗漏，非官方完整名单")+' · <a href="about.html">数据说明</a> · '+(data.sources||[]).filter(x=>safe(x[1])).map(x=>'<a href="'+esc(safe(x[1]))+'" target="_blank" rel="noopener noreferrer">'+esc(x[0])+'</a>').join(' / ')}catch(e){$("#status").textContent="动画目录加载失败。";$("#grid").innerHTML='<p class="empty">没能读到动画目录。<br><button id="reload" class="ghost">重新加载</button></p>';console.error(e)}})();
