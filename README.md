@@ -1,3 +1,5 @@
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 # 番历 · Anime Index
 
 2011–2026 年日本动画目录，目录显示 9,363 个条目（不显示 2011–2020 年暂无中文名的作品；已保存的专辑不受影响）。支持中日英名称搜索、按年份、季度、类型和观看状态组合筛选、标记已看、建立专辑并导出 HTML。
